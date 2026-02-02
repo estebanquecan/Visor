@@ -1,0 +1,1575 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visor 3D Rhino</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --bg-primary: #fafafa;
+            --bg-secondary: #f5f5f5;
+            --bg-tertiary: #ffffff;
+            --bg-hover: #eeeeee;
+            
+            --text-primary: #212121;
+            --text-secondary: #424242;
+            --text-muted: #757575;
+            
+            --accent-primary: #000000;
+            --accent-secondary: #212121;
+            --accent-gradient: linear-gradient(135deg, #424242 0%, #212121 100%);
+            
+            --border-color: #e0e0e0;
+            --border-light: #bdbdbd;
+            
+            --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.08);
+            --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.12);
+            --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.08);
+            
+            --scene-bg: #f5f5f5;
+            --grid-color: #e0e0e0;
+            --grid-center: #d0d0d0;
+        }
+        
+        [data-theme="dark"] {
+            --bg-primary: #1a1a1a;
+            --bg-secondary: #0f0f0f;
+            --bg-tertiary: #212121;
+            --bg-hover: #2a2a2a;
+            
+            --text-primary: #fafafa;
+            --text-secondary: #e0e0e0;
+            --text-muted: #9e9e9e;
+            
+            --accent-primary: #ffffff;
+            --accent-secondary: #e0e0e0;
+            --accent-gradient: linear-gradient(135deg, #fafafa 0%, #e0e0e0 100%);
+            
+            --border-color: #2a2a2a;
+            --border-light: #424242;
+            
+            --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+            --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.4);
+            --shadow-lg: 0 4px 16px rgba(0, 0, 0, 0.3);
+            
+            --scene-bg: #0f0f0f;
+            --grid-color: #2a2a2a;
+            --grid-center: #353535;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            overflow: hidden;
+            background: var(--bg-secondary);
+            color: var(--text-primary);
+            transition: background-color 0.3s, color 0.3s;
+            letter-spacing: -0.01em;
+        }
+        
+        #container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+        }
+        
+        #sidebar {
+            width: 300px;
+            background: var(--bg-primary);
+            padding: 20px;
+            overflow-y: auto;
+            border-right: 1px solid var(--border-color);
+            box-shadow: var(--shadow-lg);
+            transition: transform 0.3s ease, background-color 0.3s, border-color 0.3s;
+            position: relative;
+        }
+        
+        #sidebar.collapsed {
+            transform: translateX(-300px);
+        }
+        
+        #viewer {
+            flex: 1;
+            position: relative;
+        }
+        
+        h2 {
+            margin-bottom: 12px;
+            color: var(--text-primary);
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+        
+        .section {
+            margin-bottom: 20px;
+        }
+        
+        .section-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            user-select: none;
+            padding: 8px 0;
+            transition: all 0.2s ease;
+        }
+        
+        .section-header:hover h2 {
+            color: var(--accent-primary);
+        }
+        
+        .section-toggle {
+            font-size: 14px;
+            color: var(--text-muted);
+            transition: transform 0.3s ease;
+            font-weight: bold;
+        }
+        
+        .section-toggle.collapsed {
+            transform: rotate(-90deg);
+        }
+        
+        .section-content {
+            max-height: 500px;
+            overflow: hidden;
+            transition: max-height 0.3s ease, opacity 0.3s ease;
+            opacity: 1;
+        }
+        
+        .section-content.collapsed {
+            max-height: 0;
+            opacity: 0;
+        }
+        
+        #fileInput {
+            display: none;
+        }
+        
+        .btn {
+            width: 100%;
+            padding: 11px 16px;
+            background: var(--accent-primary);
+            color: var(--bg-primary);
+            border: none;
+            border-radius: 2px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 500;
+            transition: all 0.2s ease;
+            box-shadow: none;
+            letter-spacing: 0.02em;
+        }
+        
+        .btn:hover {
+            background: var(--accent-secondary);
+            transform: translateY(-1px);
+            box-shadow: var(--shadow-sm);
+        }
+        
+        .btn:active {
+            transform: translateY(0);
+        }
+        
+        .btn:disabled {
+            background: var(--border-color);
+            color: var(--text-muted);
+            cursor: not-allowed;
+            transform: none;
+        }
+        
+        #info strong {
+            color: var(--accent-primary);
+            font-weight: 600;
+        }
+        
+        #layers {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .layer-item {
+            background: var(--bg-tertiary);
+            padding: 12px 14px;
+            margin-bottom: 6px;
+            border-radius: 2px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border: 1px solid var(--border-color);
+            transition: all 0.2s ease;
+        }
+        
+        .layer-item:hover {
+            border-color: var(--text-muted);
+            background: var(--bg-hover);
+        }
+        
+        .layer-name {
+            flex: 1;
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-weight: 400;
+            letter-spacing: -0.01em;
+        }
+        
+        .layer-toggle {
+            width: 36px;
+            height: 18px;
+            background: var(--border-color);
+            border-radius: 9px;
+            cursor: pointer;
+            position: relative;
+            transition: background 0.2s ease;
+        }
+        
+        .layer-toggle.active {
+            background: var(--accent-primary);
+        }
+        
+        .layer-toggle::after {
+            content: '';
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            background: white;
+            border-radius: 50%;
+            top: 2px;
+            left: 2px;
+            transition: left 0.2s ease;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.2);
+        }
+        
+        .layer-toggle.active::after {
+            left: 20px;
+        }
+        
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: var(--bg-primary);
+            padding: 40px 50px;
+            border-radius: 2px;
+            text-align: center;
+            display: none;
+            box-shadow: var(--shadow-lg);
+            border: 1px solid var(--border-color);
+        }
+        
+        #loading p {
+            font-size: 12px;
+            font-weight: 500;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            color: var(--text-muted);
+        }
+        
+        .spinner {
+            border: 2px solid var(--border-color);
+            border-top: 2px solid var(--accent-primary);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 0.8s linear infinite;
+            margin: 0 auto 20px;
+        }
+        
+        .view-btn {
+            padding: 11px 14px;
+            background: var(--bg-tertiary);
+            color: var(--text-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 2px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 500;
+            transition: all 0.2s ease;
+            text-align: left;
+            letter-spacing: 0.01em;
+        }
+        
+        .view-btn:hover {
+            border-color: var(--text-muted);
+            background: var(--bg-hover);
+        }
+        
+        .view-btn.active {
+            background: var(--accent-primary);
+            color: var(--bg-primary);
+            border-color: var(--accent-primary);
+            box-shadow: none;
+        }
+        
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            padding: 11px 14px;
+            background: var(--bg-tertiary);
+            border-radius: 2px;
+            border: 1px solid var(--border-color);
+            margin-bottom: 6px;
+            transition: all 0.2s ease;
+        }
+        
+        .checkbox-label:hover {
+            border-color: var(--text-muted);
+            background: var(--bg-hover);
+        }
+        
+        .checkbox-label input[type="checkbox"] {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+            accent-color: var(--accent-primary);
+        }
+        
+        .checkbox-label span {
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-weight: 400;
+            letter-spacing: -0.01em;
+        }
+        
+        .theme-toggle {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 11px 14px;
+            background: var(--bg-tertiary);
+            border-radius: 2px;
+            border: 1px solid var(--border-color);
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        
+        .theme-toggle:hover {
+            border-color: var(--text-muted);
+            background: var(--bg-hover);
+        }
+        
+        .theme-icon {
+            font-size: 18px;
+            transition: transform 0.3s ease;
+        }
+        
+        .theme-label {
+            flex: 1;
+            font-size: 12px;
+            color: var(--text-secondary);
+            font-weight: 400;
+            letter-spacing: -0.01em;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        #sidebar::-webkit-scrollbar,
+        #layers::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        #sidebar::-webkit-scrollbar-track,
+        #layers::-webkit-scrollbar-track {
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+        }
+        
+        #sidebar::-webkit-scrollbar-thumb,
+        #layers::-webkit-scrollbar-thumb {
+            background: var(--border-light);
+            border-radius: 4px;
+        }
+        
+        #sidebar::-webkit-scrollbar-thumb:hover,
+        #layers::-webkit-scrollbar-thumb:hover {
+            background: var(--accent-primary);
+        }
+        
+        #watermark {
+            position: absolute;
+            bottom: 16px;
+            right: 20px;
+            font-size: 11px;
+            color: var(--text-muted);
+            opacity: 0.5;
+            letter-spacing: 0.02em;
+            font-weight: 400;
+            pointer-events: none;
+            user-select: none;
+            transition: opacity 0.3s ease;
+        }
+        
+        #watermark:hover {
+            opacity: 0.8;
+        }
+        
+        #watermark .separator {
+            margin: 0 8px;
+            color: var(--border-light);
+        }
+        
+        #sidebarToggle {
+            width: 100%;
+            padding: 11px 14px;
+            background: var(--bg-tertiary);
+            border: 1px solid var(--border-color);
+            border-radius: 2px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-secondary);
+            transition: all 0.2s ease;
+            letter-spacing: 0.01em;
+            margin-bottom: 20px;
+        }
+        
+        #sidebarToggle:hover {
+            background: var(--bg-hover);
+            border-color: var(--text-muted);
+        }
+        
+        #sidebarToggle .icon {
+            font-size: 14px;
+        }
+        
+        #sidebarToggleFloating {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 40px;
+            height: 40px;
+            background: var(--bg-primary);
+            border: 1px solid var(--border-color);
+            border-radius: 2px;
+            cursor: pointer;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            color: var(--text-secondary);
+            transition: all 0.2s ease;
+            z-index: 1000;
+            box-shadow: var(--shadow-md);
+        }
+        
+        #sidebarToggleFloating:hover {
+            background: var(--bg-hover);
+            border-color: var(--text-muted);
+            transform: translateX(2px);
+        }
+        
+        #sidebarToggleFloating.visible {
+            display: flex;
+        }
+        
+        /* Responsive para móviles */
+        @media (max-width: 768px) {
+            #sidebar {
+                width: 280px;
+                transform: translateX(-280px);
+                z-index: 2000;
+            }
+            
+            #sidebar.collapsed {
+                transform: translateX(-280px);
+            }
+            
+            #sidebar:not(.collapsed) {
+                transform: translateX(0);
+            }
+            
+            #sidebarToggleFloating {
+                display: flex;
+                width: 48px;
+                height: 48px;
+                font-size: 20px;
+            }
+            
+            #sidebarToggleFloating.visible {
+                display: flex;
+            }
+            
+            .btn {
+                padding: 14px 16px;
+                font-size: 14px;
+            }
+            
+            .view-btn,
+            .checkbox-label,
+            .theme-toggle {
+                padding: 14px 16px;
+                font-size: 13px;
+            }
+            
+            .layer-item {
+                padding: 14px 16px;
+            }
+            
+            .layer-name {
+                font-size: 13px;
+            }
+            
+            h2 {
+                font-size: 12px;
+            }
+            
+            #watermark {
+                font-size: 9px;
+                bottom: 12px;
+                right: 12px;
+            }
+            
+            #viewer {
+                width: 100vw;
+            }
+            
+            #container {
+                position: relative;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            #sidebar {
+                width: 100vw;
+                max-width: 320px;
+            }
+            
+            #sidebarToggleFloating {
+                width: 52px;
+                height: 52px;
+                font-size: 22px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <div id="sidebar">
+            <button id="sidebarToggle" onclick="toggleSidebar()">
+                <span class="icon">◀</span>
+                <span>Ocultar Panel</span>
+            </button>
+            
+            <div class="section">
+                <div class="section-header" onclick="toggleSection(this)">
+                    <h2>Tema</h2>
+                    <span class="section-toggle">▼</span>
+                </div>
+                <div class="section-content">
+                    <div class="theme-toggle" onclick="toggleTheme()">
+                        <span class="theme-icon" id="themeIcon">🌙</span>
+                        <span class="theme-label" id="themeLabel">Modo Oscuro</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="section">
+                <div class="section-header" onclick="toggleSection(this)">
+                    <h2>Cargar Modelo</h2>
+                    <span class="section-toggle">▼</span>
+                </div>
+                <div class="section-content">
+                    <input type="file" id="fileInput" accept=".3dm">
+                    <button class="btn" onclick="document.getElementById('fileInput').click()">
+                        Seleccionar Archivo .3dm
+                    </button>
+                </div>
+            </div>
+            
+            <div class="section">
+                <div class="section-header" onclick="toggleSection(this)">
+                    <h2>Capas</h2>
+                    <span class="section-toggle">▼</span>
+                </div>
+                <div class="section-content">
+                    <div id="layers"></div>
+                </div>
+            </div>
+            
+            <div class="section">
+                <div class="section-header" onclick="toggleSection(this)">
+                    <h2>Controles</h2>
+                    <span class="section-toggle">▼</span>
+                </div>
+                <div class="section-content">
+                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                        <button class="btn" onclick="setCameraView('perspective')">Vista Perspectiva</button>
+                        <button class="btn" onclick="setCameraView('front')">Vista Frontal</button>
+                        <button class="btn" onclick="setCameraView('right')">Vista Lateral</button>
+                        <button class="btn" onclick="setCameraView('top')">Vista Superior</button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="section">
+                <div class="section-header" onclick="toggleSection(this)">
+                    <h2>Modo de Vista</h2>
+                    <span class="section-toggle">▼</span>
+                </div>
+                <div class="section-content">
+                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                        <button class="view-btn active" data-mode="shaded" onclick="changeViewMode('shaded')">
+                            Shaded
+                        </button>
+                        <button class="view-btn" data-mode="ghosted" onclick="changeViewMode('ghosted')">
+                            Ghosted
+                        </button>
+                        <button class="view-btn" data-mode="rendered" onclick="changeViewMode('rendered')">
+                            Rendered
+                        </button>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="section">
+                <div class="section-header" onclick="toggleSection(this)">
+                    <h2>Visualización</h2>
+                    <span class="section-toggle">▼</span>
+                </div>
+                <div class="section-content">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="gridToggle" checked onchange="toggleGrid()">
+                        <span>Mostrar Grid</span>
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="edgesToggle" onchange="toggleEdges()">
+                        <span>Mostrar Edges</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+        
+        <div id="viewer">
+            <button id="sidebarToggleFloating" onclick="toggleSidebar()">▶</button>
+            <div id="loading">
+                <div class="spinner"></div>
+                <p>Cargando modelo...</p>
+            </div>
+            <div id="watermark">
+                Luis Esteban Quecan Suarez<span class="separator">|</span>Copyright © 2026
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/rhino3dm@8.4.0/rhino3dm.min.js"></script>
+    
+    <script>
+        let scene, camera, renderer, controls;
+        let rhino;
+        let modelObjects = [];
+        let layerObjects = {};
+        let currentViewMode = 'shaded';
+        let globalMaterialMap = new Map();
+        let showEdges = false;
+        let selectedObject = null;
+        let raycaster = new THREE.Raycaster();
+        let mouse = new THREE.Vector2();
+        let currentTheme = 'light';
+        let modelCenter = new THREE.Vector3(0, 0, 0);
+        let modelSize = 100;
+        let sidebarVisible = true;
+        
+        // Detectar si es móvil y ocultar sidebar por defecto
+        function isMobile() {
+            return window.innerWidth <= 768;
+        }
+        
+        function initSidebarState() {
+            if (isMobile()) {
+                const sidebar = document.getElementById('sidebar');
+                const floatingBtn = document.getElementById('sidebarToggleFloating');
+                sidebar.classList.add('collapsed');
+                floatingBtn.classList.add('visible');
+                sidebarVisible = false;
+            }
+        }
+        
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar');
+            const toggleBtn = document.getElementById('sidebarToggle');
+            const floatingBtn = document.getElementById('sidebarToggleFloating');
+            
+            sidebarVisible = !sidebarVisible;
+            
+            if (sidebarVisible) {
+                sidebar.classList.remove('collapsed');
+                toggleBtn.innerHTML = '<span class="icon">◀</span><span>Ocultar Panel</span>';
+                floatingBtn.classList.remove('visible');
+            } else {
+                sidebar.classList.add('collapsed');
+                toggleBtn.innerHTML = '<span class="icon">▶</span><span>Mostrar Panel</span>';
+                floatingBtn.classList.add('visible');
+            }
+            
+            setTimeout(() => {
+                onWindowResize();
+            }, 300);
+        }
+        
+        function toggleSection(header) {
+            const content = header.nextElementSibling;
+            const toggle = header.querySelector('.section-toggle');
+            
+            content.classList.toggle('collapsed');
+            toggle.classList.toggle('collapsed');
+        }
+        
+        function loadTheme() {
+            currentTheme = 'light';
+            updateThemeUI();
+        }
+        
+        function toggleTheme() {
+            if (currentTheme === 'light') {
+                document.body.setAttribute('data-theme', 'dark');
+                currentTheme = 'dark';
+            } else {
+                document.body.removeAttribute('data-theme');
+                currentTheme = 'light';
+            }
+            updateThemeUI();
+            updateSceneBackground();
+        }
+        
+        function updateThemeUI() {
+            const icon = document.getElementById('themeIcon');
+            const label = document.getElementById('themeLabel');
+            
+            if (currentTheme === 'dark') {
+                icon.textContent = '☀️';
+                label.textContent = 'Modo Claro';
+            } else {
+                icon.textContent = '🌙';
+                label.textContent = 'Modo Oscuro';
+            }
+        }
+        
+        function updateSceneBackground() {
+            if (currentViewMode === 'rendered') {
+                scene.background = new THREE.Color(currentTheme === 'dark' ? 0x0f0f0f : 0xffffff);
+            } else {
+                scene.background = new THREE.Color(currentTheme === 'dark' ? 0x0f0f0f : 0xf5f5f5);
+            }
+            
+            const grid = scene.getObjectByName('gridHelper');
+            if (grid) {
+                scene.remove(grid);
+                const gridHelper = new THREE.GridHelper(
+                    200, 
+                    50, 
+                    currentTheme === 'dark' ? 0x2a2a2a : 0xe0e0e0,
+                    currentTheme === 'dark' ? 0x353535 : 0xd0d0d0
+                );
+                gridHelper.name = 'gridHelper';
+                gridHelper.visible = document.getElementById('gridToggle').checked;
+                scene.add(gridHelper);
+            }
+        }
+        
+        async function init() {
+            loadTheme();
+            initSidebarState();
+            
+            rhino = await rhino3dm();
+            console.log('Rhino3dm cargado:', rhino.version);
+            
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(currentTheme === 'dark' ? 0x0f0f0f : 0xf5f5f5);
+            
+            camera = new THREE.PerspectiveCamera(
+                60,
+                (window.innerWidth - 300) / window.innerHeight,
+                0.1,
+                10000
+            );
+            camera.position.set(50, 50, 50);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth - 300, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.getElementById('viewer').appendChild(renderer.domElement);
+            
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(100, 100, 100);
+            dirLight.castShadow = true;
+            dirLight.shadow.mapSize.width = 2048;
+            dirLight.shadow.mapSize.height = 2048;
+            dirLight.shadow.camera.near = 0.5;
+            dirLight.shadow.camera.far = 500;
+            dirLight.shadow.camera.left = -200;
+            dirLight.shadow.camera.right = 200;
+            dirLight.shadow.camera.top = 200;
+            dirLight.shadow.camera.bottom = -200;
+            dirLight.shadow.bias = -0.0001;
+            scene.add(dirLight);
+            
+            const groundGeometry = new THREE.PlaneGeometry(500, 500);
+            const groundMaterial = new THREE.ShadowMaterial({ opacity: 0.3 });
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.y = 0;
+            ground.receiveShadow = true;
+            ground.name = 'shadowGround';
+            ground.visible = false;
+            scene.add(ground);
+            
+            const gridHelper = new THREE.GridHelper(
+                200, 
+                50, 
+                currentTheme === 'dark' ? 0x2a2a2a : 0xe0e0e0,
+                currentTheme === 'dark' ? 0x353535 : 0xd0d0d0
+            );
+            gridHelper.name = 'gridHelper';
+            scene.add(gridHelper);
+            
+            const axesHelper = new THREE.AxesHelper(20);
+            axesHelper.name = 'axesHelper';
+            axesHelper.visible = false;
+            scene.add(axesHelper);
+            
+            animate();
+            
+            document.getElementById('fileInput').addEventListener('change', handleFileUpload);
+            window.addEventListener('resize', onWindowResize);
+            window.addEventListener('resize', () => {
+                // Re-evaluar estado del sidebar en cambio de orientación
+                if (isMobile() && sidebarVisible) {
+                    // En móvil, si cambias orientación, mantener el estado actual
+                } else if (!isMobile() && !sidebarVisible) {
+                    // Si pasas de móvil a desktop, abrir sidebar automáticamente
+                    toggleSidebar();
+                }
+            });
+            renderer.domElement.addEventListener('click', onMouseClick);
+            renderer.domElement.addEventListener('mousemove', onMouseMove);
+            renderer.domElement.style.cursor = 'pointer';
+        }
+        
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+            renderer.render(scene, camera);
+        }
+        
+        function onWindowResize() {
+            const viewerWidth = (sidebarVisible && !isMobile()) ? window.innerWidth - 300 : window.innerWidth;
+            camera.aspect = viewerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(viewerWidth, window.innerHeight);
+        }
+        
+        function onMouseClick(event) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            
+            raycaster.setFromCamera(mouse, camera);
+            
+            const intersectables = [];
+            modelObjects.forEach(obj => {
+                if (obj.isMesh) {
+                    intersectables.push(obj);
+                } else if (obj.isGroup) {
+                    obj.traverse((child) => {
+                        if (child.isMesh) {
+                            intersectables.push(child);
+                        }
+                    });
+                }
+            });
+            
+            const intersects = raycaster.intersectObjects(intersectables);
+            
+            if (intersects.length > 0) {
+                const object = intersects[0].object;
+                selectObject(object);
+            } else {
+                deselectObject();
+            }
+        }
+        
+        function onMouseMove(event) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            
+            raycaster.setFromCamera(mouse, camera);
+            
+            const intersectables = [];
+            modelObjects.forEach(obj => {
+                if (obj.isMesh) {
+                    intersectables.push(obj);
+                } else if (obj.isGroup) {
+                    obj.traverse((child) => {
+                        if (child.isMesh) {
+                            intersectables.push(child);
+                        }
+                    });
+                }
+            });
+            
+            const intersects = raycaster.intersectObjects(intersectables);
+            
+            if (intersects.length > 0) {
+                renderer.domElement.style.cursor = 'pointer';
+            } else {
+                renderer.domElement.style.cursor = 'default';
+            }
+        }
+        
+        function selectObject(object) {
+            if (selectedObject) {
+                if (selectedObject.userData.originalColor) {
+                    selectedObject.material.color.copy(selectedObject.userData.originalColor);
+                }
+                selectedObject.userData.selected = false;
+            }
+            
+            selectedObject = object;
+            selectedObject.userData.selected = true;
+            
+            if (!selectedObject.userData.originalColor) {
+                selectedObject.userData.originalColor = selectedObject.material.color.clone();
+            }
+            
+            selectedObject.material.color.set(0xffa500);
+        }
+        
+        function deselectObject() {
+            if (selectedObject) {
+                if (selectedObject.userData.originalColor) {
+                    selectedObject.material.color.copy(selectedObject.userData.originalColor);
+                }
+                selectedObject.userData.selected = false;
+                selectedObject = null;
+            }
+        }
+        
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            showLoading(true);
+            
+            try {
+                const arrayBuffer = await file.arrayBuffer();
+                const arr = new Uint8Array(arrayBuffer);
+                const doc = rhino.File3dm.fromByteArray(arr);
+                
+                clearScene();
+                
+                const objects = doc.objects();
+                const layers = doc.layers();
+                const materials = doc.materials();
+                
+                const layerMap = new Map();
+                for (let i = 0; i < layers.count; i++) {
+                    const layer = layers.get(i);
+                    layerMap.set(i, {
+                        name: layer.name,
+                        color: layer.color,
+                        visible: layer.visible
+                    });
+                }
+                
+                const materialMap = new Map();
+                for (let i = 0; i < materials.count; i++) {
+                    const mat = materials.get(i);
+                    materialMap.set(i, mat);
+                }
+                
+                globalMaterialMap = materialMap;
+                
+                let objectCount = 0;
+                let skippedObjects = 0;
+                let bounds = new THREE.Box3();
+                
+                console.log('Total objetos en archivo:', objects.count);
+                
+                for (let i = 0; i < objects.count; i++) {
+                    const obj = objects.get(i);
+                    const geometry = obj.geometry();
+                    const attributes = obj.attributes();
+                    
+                    if (!geometry) {
+                        skippedObjects++;
+                        continue;
+                    }
+                    
+                    const objType = geometry.objectType;
+                    const objTypeName = geometry.constructor.name;
+                    console.log(`Objeto ${i}: Tipo ${objTypeName}, Layer ${attributes.layerIndex}`);
+                    
+                    const layerInfo = layerMap.get(attributes.layerIndex);
+                    const layerName = layerInfo ? layerInfo.name : 'Layer ' + attributes.layerIndex;
+                    
+                    let threeMesh = null;
+                    
+                    try {
+                        if (objTypeName === 'Mesh') {
+                            threeMesh = createMeshFromRhinoMesh(geometry, attributes, materialMap);
+                        } else if (objTypeName === 'Brep') {
+                            threeMesh = createMeshFromBrep(geometry, attributes, materialMap);
+                        } else if (objTypeName === 'Extrusion') {
+                            const brep = geometry.toBrep(true);
+                            if (brep) {
+                                threeMesh = createMeshFromBrep(brep, attributes, materialMap);
+                                brep.delete();
+                            }
+                        } else if (objTypeName === 'Curve' || objTypeName === 'NurbsCurve' || objTypeName === 'LineCurve' || objTypeName === 'PolylineCurve') {
+                            threeMesh = createLineFromCurve(geometry, attributes);
+                        } else if (objTypeName === 'Point') {
+                            threeMesh = createPoint(geometry, attributes);
+                        } else if (objTypeName === 'SubD') {
+                            console.log('Encontrado SubD, intentando convertir...');
+                            console.warn('SubD no soportado directamente');
+                            skippedObjects++;
+                        } else {
+                            console.warn(`Tipo de geometría no soportado: ${objTypeName}`);
+                            skippedObjects++;
+                        }
+                    } catch (err) {
+                        console.warn('Error procesando objeto:', err);
+                        skippedObjects++;
+                    }
+                    
+                    if (threeMesh) {
+                        threeMesh.userData.layerName = layerName;
+                        threeMesh.userData.layerVisible = layerInfo ? layerInfo.visible : true;
+                        threeMesh.visible = threeMesh.userData.layerVisible;
+                        
+                        if (threeMesh.isMesh) {
+                            threeMesh.castShadow = true;
+                            threeMesh.receiveShadow = true;
+                        } else if (threeMesh.isGroup) {
+                            threeMesh.traverse((child) => {
+                                if (child.isMesh) {
+                                    child.castShadow = true;
+                                    child.receiveShadow = true;
+                                }
+                            });
+                        }
+                        
+                        scene.add(threeMesh);
+                        modelObjects.push(threeMesh);
+                        
+                        if (!layerObjects[layerName]) {
+                            layerObjects[layerName] = [];
+                        }
+                        layerObjects[layerName].push(threeMesh);
+                        
+                        const box = new THREE.Box3().setFromObject(threeMesh);
+                        bounds.union(box);
+                        
+                        objectCount++;
+                    }
+                    
+                    geometry.delete();
+                }
+                
+                if (bounds.isEmpty()) {
+                    bounds.set(
+                        new THREE.Vector3(-10, -10, -10),
+                        new THREE.Vector3(10, 10, 10)
+                    );
+                }
+                
+                const shadowGround = scene.getObjectByName('shadowGround');
+                if (shadowGround) {
+                    shadowGround.position.y = bounds.min.y - 0.1;
+                }
+                
+                const center = bounds.getCenter(new THREE.Vector3());
+                const size = bounds.getSize(new THREE.Vector3());
+                const maxDim = Math.max(size.x, size.y, size.z);
+                const distance = maxDim * 1.5;
+                
+                modelCenter = center;
+                modelSize = maxDim;
+                
+                camera.position.set(
+                    center.x + distance,
+                    center.y + distance,
+                    center.z + distance
+                );
+                camera.lookAt(center);
+                controls.target.copy(center);
+                
+                updateLayers();
+                
+                console.log(`Objetos cargados: ${objectCount}, Objetos omitidos: ${skippedObjects}`);
+                
+                doc.delete();
+                
+            } catch (error) {
+                console.error('Error al cargar el archivo:', error);
+                alert('Error al cargar el archivo: ' + error.message);
+            } finally {
+                showLoading(false);
+            }
+        }
+        
+        function createMeshFromRhinoMesh(rhinoMesh, attributes, materialMap) {
+            const vertices = rhinoMesh.vertices();
+            const faces = rhinoMesh.faces();
+            
+            const geometry = new THREE.BufferGeometry();
+            const positions = [];
+            
+            for (let i = 0; i < faces.count; i++) {
+                const face = faces.get(i);
+                
+                const v1 = vertices.get(face[0]);
+                const v2 = vertices.get(face[1]);
+                const v3 = vertices.get(face[2]);
+                
+                positions.push(v1[0], v1[2], -v1[1]);
+                positions.push(v2[0], v2[2], -v2[1]);
+                positions.push(v3[0], v3[2], -v3[1]);
+                
+                if (face[2] !== face[3]) {
+                    const v4 = vertices.get(face[3]);
+                    positions.push(v1[0], v1[2], -v1[1]);
+                    positions.push(v3[0], v3[2], -v3[1]);
+                    positions.push(v4[0], v4[2], -v4[1]);
+                }
+            }
+            
+            geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geometry.computeVertexNormals();
+            
+            const material = createMaterial(attributes, materialMap);
+            const mesh = new THREE.Mesh(geometry, material);
+            
+            const edges = new THREE.EdgesGeometry(geometry, 20);
+            const lineMaterial = new THREE.LineBasicMaterial({ color: 0x000000, linewidth: 1 });
+            const lineSegments = new THREE.LineSegments(edges, lineMaterial);
+            lineSegments.visible = showEdges;
+            lineSegments.name = 'edges';
+            mesh.add(lineSegments);
+            
+            mesh.userData.attributes = attributes;
+            mesh.userData.materialIndex = attributes.materialIndex;
+            
+            return mesh;
+        }
+        
+        function createMeshFromBrep(brep, attributes, materialMap) {
+            const faces = brep.faces();
+            const group = new THREE.Group();
+            
+            for (let i = 0; i < faces.count; i++) {
+                const face = faces.get(i);
+                const mesh = face.getMesh(rhino.MeshType.Any);
+                
+                if (mesh) {
+                    const threeMesh = createMeshFromRhinoMesh(mesh, attributes, materialMap);
+                    if (threeMesh) {
+                        group.add(threeMesh);
+                    }
+                    mesh.delete();
+                }
+            }
+            
+            return group.children.length > 0 ? group : null;
+        }
+        
+        function createLineFromCurve(curve, attributes) {
+            try {
+                const pointCount = 100;
+                const points = [];
+                const domain = curve.domain;
+                
+                for (let i = 0; i <= pointCount; i++) {
+                    const t = domain[0] + (i / pointCount) * (domain[1] - domain[0]);
+                    const pt = curve.pointAt(t);
+                    if (pt) {
+                        points.push(new THREE.Vector3(pt[0], pt[2], -pt[1]));
+                    }
+                }
+                
+                if (points.length < 2) return null;
+                
+                const geometry = new THREE.BufferGeometry().setFromPoints(points);
+                
+                let color = new THREE.Color(0, 0, 0);
+                if (attributes.colorSource === 1) {
+                    const c = attributes.objectColor;
+                    color = new THREE.Color(c.r / 255, c.g / 255, c.b / 255);
+                }
+                
+                const material = new THREE.LineBasicMaterial({ color: color, linewidth: 2 });
+                return new THREE.Line(geometry, material);
+            } catch (e) {
+                console.warn('Error al crear curva:', e);
+                return null;
+            }
+        }
+        
+        function createPoint(point, attributes) {
+            try {
+                const location = point.location;
+                const position = new THREE.Vector3(location[0], location[2], -location[1]);
+                
+                let color = new THREE.Color(1, 0, 0);
+                if (attributes.colorSource === 1) {
+                    const c = attributes.objectColor;
+                    color = new THREE.Color(c.r / 255, c.g / 255, c.b / 255);
+                }
+                
+                const geometry = new THREE.SphereGeometry(0.5, 8, 8);
+                const material = new THREE.MeshBasicMaterial({ color: color });
+                const sphere = new THREE.Mesh(geometry, material);
+                sphere.position.copy(position);
+                
+                return sphere;
+            } catch (e) {
+                console.warn('Error al crear Point:', e);
+                return null;
+            }
+        }
+        
+        function createMaterial(attributes, materialMap) {
+            let color = new THREE.Color(0.7, 0.7, 0.7);
+            let materialData = null;
+            
+            if (attributes.materialIndex >= 0) {
+                const mat = materialMap.get(attributes.materialIndex);
+                if (mat) {
+                    materialData = mat;
+                    const dc = mat.diffuseColor;
+                    color = new THREE.Color(dc.r / 255, dc.g / 255, dc.b / 255);
+                }
+            }
+            
+            if (attributes.colorSource === 1) {
+                const c = attributes.objectColor;
+                color = new THREE.Color(c.r / 255, c.g / 255, c.b / 255);
+            }
+            
+            if (currentViewMode === 'rendered') {
+                const materialConfig = {
+                    color: color,
+                    side: THREE.DoubleSide,
+                    flatShading: false
+                };
+                
+                if (materialData) {
+                    materialConfig.roughness = 1 - (materialData.shine / 255);
+                    materialConfig.metalness = materialData.reflectivity || 0.1;
+                    
+                    if (materialData.transparency > 0) {
+                        materialConfig.transparent = true;
+                        materialConfig.opacity = 1 - (materialData.transparency);
+                    }
+                } else {
+                    materialConfig.roughness = 0.3;
+                    materialConfig.metalness = 0.1;
+                }
+                
+                return new THREE.MeshStandardMaterial(materialConfig);
+            } else if (currentViewMode === 'ghosted') {
+                return new THREE.MeshStandardMaterial({
+                    color: color,
+                    roughness: 0.5,
+                    metalness: 0,
+                    transparent: true,
+                    opacity: 0.5,
+                    side: THREE.DoubleSide
+                });
+            } else {
+                return new THREE.MeshStandardMaterial({
+                    color: color,
+                    roughness: 0.7,
+                    metalness: 0.1,
+                    side: THREE.DoubleSide,
+                    flatShading: false
+                });
+            }
+        }
+        
+        function changeViewMode(mode) {
+            currentViewMode = mode;
+            
+            document.querySelectorAll('.view-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.querySelector(`[data-mode="${mode}"]`).classList.add('active');
+            
+            modelObjects.forEach(obj => {
+                if (obj.isMesh) {
+                    updateMeshMaterial(obj);
+                } else if (obj.isGroup) {
+                    obj.children.forEach(child => {
+                        if (child.isMesh) {
+                            updateMeshMaterial(child);
+                        }
+                    });
+                }
+            });
+            
+            updateSceneBackground();
+            
+            const shadowGround = scene.getObjectByName('shadowGround');
+            
+            if (mode === 'rendered') {
+                if (shadowGround) shadowGround.visible = true;
+                
+                scene.children.forEach(child => {
+                    if (child.isDirectionalLight) {
+                        child.intensity = 1.2;
+                    }
+                    if (child.isAmbientLight) {
+                        child.intensity = 0.4;
+                    }
+                });
+            } else {
+                if (shadowGround) shadowGround.visible = false;
+                
+                scene.children.forEach(child => {
+                    if (child.isDirectionalLight) {
+                        child.intensity = 0.8;
+                    }
+                    if (child.isAmbientLight) {
+                        child.intensity = 0.6;
+                    }
+                });
+            }
+        }
+        
+        function updateMeshMaterial(mesh) {
+            const oldMaterial = mesh.material;
+            const color = oldMaterial.color.clone();
+            const attributes = mesh.userData.attributes;
+            const materialIndex = mesh.userData.materialIndex;
+            
+            if (mesh.userData.selected) {
+                return;
+            }
+            
+            let materialData = null;
+            if (materialIndex >= 0 && globalMaterialMap.has(materialIndex)) {
+                materialData = globalMaterialMap.get(materialIndex);
+            }
+            
+            if (currentViewMode === 'rendered') {
+                const materialConfig = {
+                    color: color,
+                    side: THREE.DoubleSide,
+                    flatShading: false
+                };
+                
+                if (materialData) {
+                    materialConfig.roughness = 1 - (materialData.shine / 255);
+                    materialConfig.metalness = materialData.reflectivity || 0.1;
+                    
+                    if (materialData.transparency > 0) {
+                        materialConfig.transparent = true;
+                        materialConfig.opacity = 1 - materialData.transparency;
+                    }
+                } else {
+                    materialConfig.roughness = 0.3;
+                    materialConfig.metalness = 0.1;
+                }
+                
+                mesh.material = new THREE.MeshStandardMaterial(materialConfig);
+            } else if (currentViewMode === 'ghosted') {
+                mesh.material = new THREE.MeshStandardMaterial({
+                    color: color,
+                    roughness: 0.5,
+                    metalness: 0,
+                    transparent: true,
+                    opacity: 0.5,
+                    side: THREE.DoubleSide
+                });
+            } else {
+                mesh.material = new THREE.MeshStandardMaterial({
+                    color: color,
+                    roughness: 0.7,
+                    metalness: 0.1,
+                    side: THREE.DoubleSide,
+                    flatShading: false
+                });
+            }
+            
+            oldMaterial.dispose();
+        }
+        
+        function clearScene() {
+            deselectObject();
+            
+            modelObjects.forEach(obj => {
+                if (obj.geometry) obj.geometry.dispose();
+                if (obj.material) obj.material.dispose();
+                if (obj.children) {
+                    obj.children.forEach(child => {
+                        if (child.geometry) child.geometry.dispose();
+                        if (child.material) child.material.dispose();
+                    });
+                }
+                scene.remove(obj);
+            });
+            modelObjects = [];
+            layerObjects = {};
+        }
+        
+        function updateLayers() {
+            const layersDiv = document.getElementById('layers');
+            layersDiv.innerHTML = '';
+            
+            if (Object.keys(layerObjects).length === 0) {
+                layersDiv.innerHTML = '<p style="color: #999; font-size: 12px; padding: 10px;">No hay capas</p>';
+                return;
+            }
+            
+            Object.keys(layerObjects).sort().forEach(layerName => {
+                const layerItem = document.createElement('div');
+                layerItem.className = 'layer-item';
+                
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'layer-name';
+                nameSpan.textContent = layerName;
+                nameSpan.title = layerName;
+                
+                const toggle = document.createElement('div');
+                toggle.className = 'layer-toggle active';
+                toggle.onclick = () => toggleLayer(layerName, toggle);
+                
+                layerItem.appendChild(nameSpan);
+                layerItem.appendChild(toggle);
+                layersDiv.appendChild(layerItem);
+            });
+        }
+        
+        function toggleLayer(layerName, toggleElement) {
+            const isVisible = toggleElement.classList.contains('active');
+            toggleElement.classList.toggle('active');
+            
+            if (layerObjects[layerName]) {
+                layerObjects[layerName].forEach(obj => {
+                    obj.visible = !isVisible;
+                    if (obj.isGroup && obj.children) {
+                        obj.children.forEach(child => {
+                            child.visible = !isVisible;
+                        });
+                    }
+                });
+            }
+        }
+        
+        function setCameraView(view) {
+            const distance = modelSize * 1.5;
+            
+            controls.target.copy(modelCenter);
+            
+            switch(view) {
+                case 'front':
+                    // Vista frontal (mirando hacia -Z)
+                    camera.position.set(
+                        modelCenter.x,
+                        modelCenter.y,
+                        modelCenter.z + distance
+                    );
+                    camera.up.set(0, 1, 0);
+                    break;
+                    
+                case 'right':
+                    // Vista lateral derecha (mirando hacia -X)
+                    camera.position.set(
+                        modelCenter.x + distance,
+                        modelCenter.y,
+                        modelCenter.z
+                    );
+                    camera.up.set(0, 1, 0);
+                    break;
+                    
+                case 'top':
+                    // Vista superior (mirando hacia -Y)
+                    camera.position.set(
+                        modelCenter.x,
+                        modelCenter.y + distance,
+                        modelCenter.z
+                    );
+                    camera.up.set(0, 0, -1);
+                    break;
+                    
+                case 'perspective':
+                default:
+                    // Vista en perspectiva (isométrica)
+                    camera.position.set(
+                        modelCenter.x + distance,
+                        modelCenter.y + distance,
+                        modelCenter.z + distance
+                    );
+                    camera.up.set(0, 1, 0);
+                    break;
+            }
+            
+            camera.lookAt(modelCenter);
+            controls.update();
+        }
+        
+        function resetCamera() {
+            camera.position.set(50, 50, 50);
+            camera.lookAt(0, 0, 0);
+            controls.target.set(0, 0, 0);
+        }
+        
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+        }
+        
+        function toggleGrid() {
+            const grid = scene.getObjectByName('gridHelper');
+            if (grid) {
+                grid.visible = document.getElementById('gridToggle').checked;
+            }
+        }
+        
+        function toggleEdges() {
+            showEdges = document.getElementById('edgesToggle').checked;
+            
+            modelObjects.forEach(obj => {
+                if (obj.isMesh) {
+                    const edges = obj.getObjectByName('edges');
+                    if (edges) edges.visible = showEdges;
+                } else if (obj.isGroup) {
+                    obj.traverse((child) => {
+                        if (child.name === 'edges') {
+                            child.visible = showEdges;
+                        }
+                    });
+                }
+            });
+        }
+        
+        init();
+    </script>
+</body>
+</html>
